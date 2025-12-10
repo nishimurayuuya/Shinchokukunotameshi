@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <title>ログイン</title>
+  <style>
+    body { font-family: sans-serif; background: #f0f0f0; padding: 2em; }
+    form { background: white; padding: 2em; max-width: 400px; margin: auto; border-radius: 8px; box-shadow: 0 2px 6px rgba(0,0,0,0.1); }
+    input, button { width: 100%; padding: 0.8em; margin-top: 1em; font-size: 1em; }
+    button { background-color: #007bff; color: white; border: none; cursor: pointer; }
+    button:hover { background-color: #0056b3; }
+    .center { text-align: center; margin-top: 1em; }
+  </style>
+</head>
+<body>
+
+  <h2 class="center">🔐 ログイン</h2>
+  <form id="loginForm">
+    <input type="email" id="email" placeholder="メールアドレス" required />
+    <input type="password" id="password" placeholder="パスワード" required />
+    <button type="submit">ログイン</button>
+    <div class="center">
+      アカウントがありませんか？ <a href="register.html">新規登録</a>
+    </div>
+  </form>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/9.22.2/firebase-app.js";
+    import { getAuth, signInWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/9.22.2/firebase-auth.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCVbcXbhf9-7-io4hFaibu6SbVGUE5jkGs",
+      authDomain: "shinchoku-59fb1.firebaseapp.com",
+      projectId: "shinchoku-59fb1",
+      storageBucket: "shinchoku-59fb1.appspot.com",
+      messagingSenderId: "959636098486",
+      appId: "1:959636098486:web:7e606eeeca4667b77ec517",
+      measurementId: "G-LTX98P8846"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+
+    const form = document.getElementById("loginForm");
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+
+      const email = document.getElementById("email").value;
+      const password = document.getElementById("password").value;
+
+      try {
+        await signInWithEmailAndPassword(auth, email, password);
+        alert("ログイン成功！");
+        window.location.href = "dashboard.html"; 
+      } catch (error) {
+        alert("ログイン失敗：" + error.message);
+      }
+    });
+  </script>
+
+</body>
+</html>

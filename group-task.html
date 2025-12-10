@@ -1,0 +1,496 @@
+<!DOCTYPE html>   
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <title>共有タスク - SmartScheduler</title>
+
+  <!-- テーマ適用 -->
+  <script>
+    const theme = localStorage.getItem("theme");
+    if (theme === "dark") {
+      document.documentElement.style.setProperty('--bg-color', '#121212');
+      document.documentElement.style.setProperty('--text-color', '#f5f5f5');
+      document.documentElement.style.setProperty('--card-bg', '#1e1e1e');
+      document.documentElement.style.setProperty('--border-color', '#555');
+    } else {
+      document.documentElement.style.setProperty('--bg-color', '#f9f9f9');
+      document.documentElement.style.setProperty('--text-color', '#000');
+      document.documentElement.style.setProperty('--card-bg', '#ffffff');
+      document.documentElement.style.setProperty('--border-color', '#ccc');
+    }
+  </script>
+
+  <!-- flatpickr 読み込み -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+
+  <style>
+    :root {
+      --bg-color: #f9f9f9;
+      --text-color: #000;
+      --card-bg: #fff;
+      --border-color: #ccc;
+    }
+
+    body {
+      font-family: sans-serif;
+      background-color: var(--bg-color);
+      color: var(--text-color);
+      margin: 0;
+    }
+
+    header {
+      background: #007bff;
+      color: white;
+      padding: 1em;
+      text-align: center;
+      position: relative;
+    }
+
+    nav {
+      background: #eee;
+      padding: 1em;
+      display: flex;
+      justify-content: center;
+      gap: 1em;
+      flex-wrap: wrap;
+    }
+    nav a {
+      text-decoration: none;
+      color: #007bff;
+      font-weight: bold;
+    }
+
+    .container {
+      padding: 2em;
+      max-width: 900px;
+      margin: auto;
+    }
+
+    .section {
+      background: var(--card-bg);
+      padding: 1.5em;
+      border-radius: 8px;
+      margin-bottom: 2em;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+    }
+
+    input, textarea, select, button {
+      padding: 0.7em;
+      font-size: 1em;
+      border-radius: 4px;
+      border: 1px solid var(--border-color);
+      background: var(--card-bg);
+      color: var(--text-color);
+      width: 100%;
+      box-sizing: border-box;
+    }
+
+    button {
+      background: #007bff;
+      color: white;
+      border: none;
+      cursor: pointer;
+      width: auto;
+      padding: 0.6em 1.2em;
+    }
+    button:hover { background: #0056b3; }
+    .danger { background: #dc3545; }
+    .danger:hover { background: #b32d3a; }
+
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1em;
+    }
+
+    ul { list-style:none; padding:0; margin:0; }
+    li {
+      padding: 1em;
+      border-bottom: 1px solid var(--border-color);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: .5em;
+    }
+
+    .task-meta {
+      font-size: .9em;
+      color: #666;
+    }
+
+    .badge {
+      padding: .2em .5em;
+      border-radius: 5px;
+      font-size: .75em;
+      margin-left: .3em;
+    }
+
+    .b-todo { background:#eef; color:#224; }
+    .b-doing { background:#ffeeba; color:#664d03; }
+    .b-done { background:#d4edda; color:#155724; }
+
+    .task-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .3em;
+    }
+
+    .edit-btn {
+      background: #ffc107;
+      color: #000;
+    }
+    .edit-btn:hover {
+      background: #e0a800;
+    }
+
+    .hint-edit {
+      font-size: .85em;
+      color: #666;
+      margin-top: .4em;
+    }
+  </style>
+</head>
+
+<body>
+<header>
+  <h1 id="appTitle">共有タスク</h1>
+</header>
+
+<nav>
+  <a href="dashboard.html">ダッシュボード</a>
+  <a href="task.html">タスク登録</a>
+  <a href="schedule.html">予定登録</a>
+  <a href="progress.html">進捗表示</a>
+  <a href="settings.html">設定</a>
+  <a href="group-task.html"><u>共有タスク</u></a>
+</nav>
+
+<div class="container">
+
+  <!-- グループ未選択時 -->
+  <div id="groupGuard" class="section" style="display:none;">
+    <h2>⚠️ 現在のグループが選択されていません</h2>
+
+    <p>📝 はじめてログインした場合、または再ログイン後は、もう一度グループを選択する必要があります。</p>
+    <p>設定ページでグループを選択してください。</p>
+
+    <button id="clearGroupBtn" class="danger">グループを登録する</button>
+  </div>
+
+  <!-- 登録フォーム（編集兼用） -->
+  <div id="formSection" class="section" style="display:none;">
+    <h2>⏰ グループタスク登録 / 編集</h2>
+
+    <form id="taskForm">
+      <div class="row">
+        <input type="text" id="taskContent" placeholder="タスク内容" required>
+        <input type="text" id="taskDate" placeholder="日付" required>
+      </div>
+
+      <div class="row">
+        <input type="time" id="taskTime" required>
+      </div>
+
+      <textarea id="taskNote" placeholder="メモ（任意）" rows="3"></textarea>
+
+      <div class="row">
+        <input type="text" id="calendarLabel" placeholder="カレンダー表示名（任意）">
+        <select id="statusSelect">
+          <option value="todo">未着手</option>
+          <option value="doing">進行中</option>
+          <option value="done">完了</option>
+        </select>
+      </div>
+
+      <label>担当者</label>
+      <select id="assigneeSelect"></select>
+
+      <br>
+      <button type="submit" id="submitBtn">登録</button>
+      <button type="button" id="cancelEditBtn" style="display:none;margin-left:.5em;">編集キャンセル</button>
+      <div class="hint-edit" id="editHint" style="display:none;">
+        ✏️ 編集モードです。このタスクを更新すると一覧に反映されます。
+      </div>
+    </form>
+  </div>
+
+  <!-- 一覧 -->
+  <div class="section">
+    <h2>📝 グループのタスク一覧</h2>
+    <ul id="taskList"></ul>
+  </div>
+
+</div>
+
+
+<!-- ============================ -->
+<!-- Firebase ロジック -->
+<!-- ============================ -->
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/9.22.2/firebase-app.js";
+  import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/9.22.2/firebase-auth.js";
+  import {
+    getFirestore, collection, addDoc, updateDoc, deleteDoc,
+    doc, query, where, getDocs, onSnapshot, orderBy
+  } from "https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyCVbcXbhf9-7-io4hFaibu6SbVGUE5jkGs",
+    authDomain: "shinchoku-59fb1.firebaseapp.com",
+    projectId: "shinchoku-59fb1",
+    storageBucket: "shinchoku-59fb1.appspot.com",
+    messagingSenderId: "959636098486",
+    appId: "1:959636098486:web:7e606eeeca4667b77ec517"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+
+  const formSection = document.getElementById("formSection");
+  const groupGuard = document.getElementById("groupGuard");
+  const clearGroupBtn = document.getElementById("clearGroupBtn");
+
+  const assigneeSelect = document.getElementById("assigneeSelect");
+  const taskList = document.getElementById("taskList");
+
+  const taskForm = document.getElementById("taskForm");
+  const taskContent = document.getElementById("taskContent");
+  const taskTime = document.getElementById("taskTime");
+  const taskNote = document.getElementById("taskNote");
+  const calendarLabel = document.getElementById("calendarLabel");
+  const statusSelect = document.getElementById("statusSelect");
+  const taskDate = document.getElementById("taskDate");
+
+  const submitBtn = document.getElementById("submitBtn");
+  const cancelEditBtn = document.getElementById("cancelEditBtn");
+  const editHint = document.getElementById("editHint");
+
+  let currentUID = null;
+  let currentGroup = null;
+  let editTaskId = null;
+
+
+  /* ========= グループ選択状態 ========= */
+  function loadCurrentGroup() {
+    const id = localStorage.getItem("currentGroup");
+    const name = localStorage.getItem("currentGroupName");
+    const role = localStorage.getItem("currentGroupRole");
+
+    currentGroup = id ? { id, name, role } : null;
+
+    groupGuard.style.display = currentGroup ? "none" : "block";
+    formSection.style.display = currentGroup ? "block" : "none";
+  }
+
+  /* ボタン → 設定ページへ移動 */
+  clearGroupBtn.onclick = () => {
+    location.href = "settings.html";
+  };
+
+
+  /* ========= 担当者リスト ========= */
+  async function populateAssignees() {
+    assigneeSelect.innerHTML = "";
+
+    if (!currentGroup) {
+      assigneeSelect.innerHTML = `<option value="">（グループ未選択）</option>`;
+      return;
+    }
+
+    const mQ = query(collection(db, "groupMembers"), where("groupId", "==", currentGroup.id));
+    const mSnap = await getDocs(mQ);
+
+    mSnap.forEach(docu => {
+      const d = docu.data();
+      const name = d.displayName || d.uid.slice(0, 6) + "…";
+      assigneeSelect.appendChild(new Option(name, d.uid));
+    });
+  }
+
+
+  /* ========= 認証 ========= */
+  onAuthStateChanged(auth, async (user) => {
+    if (!user) {
+      alert("ログインしてください");
+      location.href = "login.html";
+      return;
+    }
+
+    currentUID = user.uid;
+
+    loadCurrentGroup();
+    await populateAssignees();
+    watchTasks();
+  });
+
+
+  /* ========= 一覧リアルタイム ========= */
+  let unsubscribe = null;
+  function watchTasks() {
+    if (!currentGroup) return;
+
+    if (unsubscribe) unsubscribe();
+
+    const qy = query(
+      collection(db, "groupTasks"),
+      where("groupId", "==", currentGroup.id),
+      orderBy("date","asc"),
+      orderBy("time","asc")
+    );
+
+    unsubscribe = onSnapshot(qy, (snap) => {
+      taskList.innerHTML = "";
+      snap.forEach(docu => renderTask(docu.id, docu.data()));
+    });
+  }
+
+
+  /* ========= 一覧描画（編集ボタン付き） ========= */
+  function renderTask(id, d) {
+    const li = document.createElement("li");
+
+    const statusClass =
+      d.status === "done" ? "b-done" :
+      d.status === "doing" ? "b-doing" : "b-todo";
+
+    const statusText =
+      d.status === "done" ? "完了" :
+      d.status === "doing" ? "進行中" : "未着手";
+
+    const assigneeName = d.assigneeName || d.assigneeUid?.slice(0, 6) + "…";
+
+    li.innerHTML = `
+      <div>
+        <strong>📅 ${d.date}</strong><br>
+        <strong>${d.time}</strong> - ${d.content}
+        <span class="badge ${statusClass}">${statusText}</span>
+        <div class="task-meta">
+          👤 ${assigneeName}
+          ${d.calendarLabel ? `<br>📌 ${d.calendarLabel}` : ""}
+          ${d.note ? `<br>🗒 ${d.note}` : ""}
+        </div>
+      </div>
+
+      <div class="task-actions">
+        <button class="editBtn edit-btn">編集</button>
+        <button class="completeBtn">完了</button>
+        <button class="deleteBtn danger">削除</button>
+      </div>
+    `;
+
+    // 完了
+    li.querySelector(".completeBtn").onclick = async () => {
+      await updateDoc(doc(db, "groupTasks", id), { status: "done" });
+    };
+
+    // 削除
+    li.querySelector(".deleteBtn").onclick = async () => {
+      if (confirm("削除しますか？")) {
+        await deleteDoc(doc(db, "groupTasks", id));
+        if (editTaskId === id) resetEditMode();
+      }
+    };
+
+    // 編集
+    li.querySelector(".editBtn").onclick = () => {
+      taskContent.value = d.content || "";
+      taskDate.value = d.date || "";
+      taskTime.value = d.time || "";
+      taskNote.value = d.note || "";
+      calendarLabel.value = d.calendarLabel || "";
+      statusSelect.value = d.status || "todo";
+
+      if (d.assigneeUid) assigneeSelect.value = d.assigneeUid;
+
+      editTaskId = id;
+      submitBtn.textContent = "更新";
+      cancelEditBtn.style.display = "inline-block";
+      editHint.style.display = "block";
+
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+
+    taskList.appendChild(li);
+  }
+
+
+  /* ========= 編集解除 ========= */
+  function resetEditMode() {
+    editTaskId = null;
+    submitBtn.textContent = "登録";
+    cancelEditBtn.style.display = "none";
+    editHint.style.display = "none";
+    taskForm.reset();
+  }
+
+  cancelEditBtn.addEventListener("click", resetEditMode);
+
+
+  /* ========= 登録 / 更新 ========= */
+  taskForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+
+    if (!currentGroup) {
+      alert("グループが選択されていません");
+      return;
+    }
+
+    const assigneeUid = assigneeSelect.value;
+    const assigneeName =
+      assigneeSelect.options[assigneeSelect.selectedIndex]
+        ? assigneeSelect.options[assigneeSelect.selectedIndex].text
+        : "";
+
+    const payload = {
+      groupId: currentGroup.id,
+      content: taskContent.value,
+      date: taskDate.value,
+      time: taskTime.value,
+      note: taskNote.value,
+      calendarLabel: calendarLabel.value,
+      status: statusSelect.value,
+      assigneeUid,
+      assigneeName
+    };
+
+    try {
+      if (editTaskId) {
+        await updateDoc(doc(db, "groupTasks", editTaskId), payload);
+      } else {
+        await addDoc(collection(db, "groupTasks"), {
+          ...payload,
+          createdAt: new Date()
+        });
+      }
+    } catch (err) {
+      console.error(err);
+      alert("保存に失敗しました。");
+      return;
+    }
+
+    resetEditMode();
+  });
+
+</script>
+
+<script>
+  flatpickr("#taskDate", {
+    dateFormat: "Y-m-d",
+    locale: "ja"
+  });
+
+  const savedTitle = localStorage.getItem("appTitle");
+  if (savedTitle) {
+    document.getElementById("appTitle").textContent = savedTitle + " - 共有タスク";
+    document.title = savedTitle + " - 共有タスク";
+  }
+</script>
+
+</body>
+</html>
+
+
+

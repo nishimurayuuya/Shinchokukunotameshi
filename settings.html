@@ -1,0 +1,691 @@
+\<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <title>設定 - SmartScheduler</title>
+
+  <script>
+    const theme = localStorage.getItem("theme");
+    if (theme === "dark") {
+      document.documentElement.style.setProperty('--bg-color', '#121212');
+      document.documentElement.style.setProperty('--text-color', '#f5f5f5');
+      document.documentElement.style.setProperty('--card-bg', '#1e1e1e');
+    } else {
+      document.documentElement.style.setProperty('--bg-color', '#f9f9f9');
+      document.documentElement.style.setProperty('--text-color', '#000');
+      document.documentElement.style.setProperty('--card-bg', '#ffffff');
+    }
+  </script>
+
+  <style>
+    :root { --bg-color:#f9f9f9; --text-color:#000; --card-bg:#fff; }
+    body { font-family:sans-serif; background-color:var(--bg-color); color:var(--text-color); margin:0; padding:0; }
+    header { background:#007bff; color:white; padding:1em; text-align:center; }
+    nav { background:#eee; padding:1em; display:flex; gap:1em; justify-content:center; }
+    nav a { text-decoration:none; color:#007bff; font-weight:bold; }
+    .container { padding:2em; max-width:900px; margin:auto; }
+    .section { background:var(--card-bg); padding:1.5em; border-radius:8px; box-shadow:0 2px 6px rgba(0,0,0,0.1); margin-bottom:2em; }
+
+    button, input, select {
+      padding:.6em; font-size:1em; border-radius:4px; border:1px solid #ccc;
+    }
+    button { background:#007bff; color:white; cursor:pointer; border:none; }
+    button:hover { background:#0056b3; }
+
+    /* 行並び */
+    .row {
+      display:grid;
+      grid-template-columns:1fr 1fr;
+      gap:1em;
+      align-items:start;
+    }
+
+    /* 左右を縦方向に上揃えしてズレを防止 */
+    .row > div {
+      display:flex;
+      flex-direction:column;
+      justify-content:flex-start;
+    }
+
+    .muted { color:#666; font-size:.9em; }
+    .badge {
+      display:inline-block; padding:.2em .5em; border-radius:999px;
+      background:#eef; color:#225; font-size:.8em; margin-left:.3em;
+    }
+    .help { font-size:.9em; color:#444; margin-top:.5em; }
+    .list { list-style:none; margin:0; padding:0; }
+    .item { padding:.8em 0; border-bottom:1px solid #ddd; display:flex;
+      justify-content:space-between; flex-wrap:wrap; gap:.5em; }
+
+    .danger { background:#dc3545; }
+    .danger:hover { background:#b32d3a; }
+    .secondary { background:#6c757d; }
+    .secondary:hover { background:#545b62; }
+    .success { background:#28a745; }
+    .success:hover { background:#208a38; }
+
+    .join-btn { background:#28a745; }
+    .copy { background:#e6f0ff; color:#003f9e; border:1px solid #8ab4ff; }
+    .ghost { background:transparent; color:#007bff; border:1px solid #007bff; }
+    .ghost:hover { background:#007bff; color:white; }
+
+    .current-group-label { font-size:1.3em; font-weight:bold; }
+    #currentGroupName { font-size:1.2em; font-weight:bold; color:#222; }
+
+    .current-group-badge-list {
+      background:#dfe8ff; color:#003a99;
+      padding:0.4em 0.9em; border-radius:20px; font-weight:bold;
+    }
+
+    .member-panel {
+      margin-top:1em; padding:1em;
+      border-radius:8px; border:1px solid #ccd4ff; background:#f5f7ff;
+    }
+    .member-item-header {
+      display:flex; justify-content:space-between; align-items:center; cursor:pointer;
+    }
+    .member-item-header-title { display:flex; gap:.3em; align-items:center; }
+    .member-item-body {
+      display:none; margin-top:0.5em; padding-top:0.5em; border-top:1px dashed #ccc;
+    }
+    .member-actions { display:flex; flex-wrap:wrap; gap:.4em; }
+
+    .invite-header {
+      position:relative;
+      padding-top:0.3em;
+      margin-bottom:0.2em;
+    }
+    .member-toggle-btn {
+      position:absolute;
+      right:0;
+      top:-1.2em;
+      font-size:1.0em;
+      padding:0.45em 1.2em;
+      border-radius:999px;
+      font-weight:bold;
+    }
+  </style>
+</head>
+
+<body>
+
+  <header>
+    <h1 id="appTitle">SmartScheduler - 設定</h1>
+  </header>
+
+  <nav>
+    <a href="dashboard.html">ダッシュボード</a>
+    <a href="task.html">タスク登録</a>
+    <a href="schedule.html">予定登録</a>
+    <a href="progress.html">進捗表示</a>
+    <a href="settings.html">⚙️ 設定</a>
+  </nav>
+
+  <div class="container">
+
+    <!-- ユーザー設定 -->
+    <div class="section">
+      <h2>👤 ユーザー情報</h2>
+      <p><strong>現在のユーザー名：</strong> <span id="userName">読み込み中...</span></p>
+      <p><strong>メールアドレス：</strong> <span id="userEmail">読み込み中...</span></p>
+
+      <form id="nameForm">
+        <input type="text" id="newDisplayName" placeholder="新しいユーザー名" />
+        <button type="submit">ユーザー名を変更</button>
+      </form>
+      <p id="nameStatus" style="color:green;"></p>
+
+      <button id="logoutButton" style="margin-top:1em;">ログアウト</button>
+    </div>
+
+    <!-- グループ設定 -->
+    <div class="section">
+      <h2>👥 グループ設定</h2>
+
+      <div style="margin-bottom:1em;">
+        <span class="current-group-label">現在のグループ：</span>
+        <span id="currentGroupName">（未選択）</span>
+        <span id="currentGroupBadge" class="badge" style="display:none;">owner</span>
+        <div class="help">※ 他ページでのタスク・進捗はこのグループに紐づきます</div>
+      </div>
+
+      <div class="row">
+
+        <!-- 作成 -->
+        <div>
+          <h3>🆕 新しく作成</h3>
+          <input type="text" id="groupNameInput" placeholder="グループ名（例：A班）" />
+          <button id="createGroupBtn" class="success">グループ作成</button>
+        </div>
+
+        <!-- 招待コード -->
+        <div>
+          <div class="invite-header">
+            <h3>🔑 招待コードで参加</h3>
+
+            <button id="memberDetailToggle" class="ghost member-toggle-btn">
+              👥 メンバー一覧
+            </button>
+          </div>
+
+          <!-- 🔧 メンバー人数表記 → 削除済 -->
+          <!-- <div id="memberSummaryText">…</div> を削除 -->
+
+          <input type="text" id="inviteCodeInput" placeholder="招待コード（6文字）" />
+          <button id="joinGroupBtn" class="ghost">参加する</button>
+        </div>
+      </div>
+
+      <!-- メンバー詳細一覧 -->
+      <div id="memberDetailPanel" class="member-panel" style="display:none;">
+        <h3>👥 メンバー詳細</h3>
+        <p class="muted">※ メンバー名をタップすると詳細が開きます</p>
+        <ul id="memberDetailList" class="list"></ul>
+        <p id="memberDetailEmpty" class="muted" style="display:none;">※ メンバーがいません</p>
+      </div>
+
+      <!-- グループ一覧 -->
+      <h3 style="margin-top:1.5em;">📚 グループ履歴</h3>
+      <ul id="groupList" class="list"></ul>
+      <p id="groupEmptyHint" class="muted" style="display:none;">※ グループがありません</p>
+    </div>
+
+    <!-- 通知設定 -->
+    <div class="section">
+      <h2>⏰ 通知設定</h2>
+      <label>タスク通知：</label><br>
+      <select id="taskNotify">
+        <option value="60">1時間前</option>
+        <option value="30">30分前</option>
+        <option value="15">15分前</option>
+        <option value="10">10分前</option>
+        <option value="5">5分前</option>
+      </select>
+      <br><br>
+
+      <label>予定通知：</label><br>
+      <select id="scheduleNotify">
+        <option value="60">1時間前</option>
+        <option value="30">30分前</option>
+        <option value="15">15分前</option>
+        <option value="10">10分前</option>
+        <option value="5">5分前</option>
+      </select>
+
+      <br><br>
+      <button onclick="saveNotifySetting()">保存</button>
+      <p id="notifyStatus" style="color:green;"></p>
+    </div>
+
+    <!-- タイトル設定 -->
+    <div class="section">
+      <h2>🏷️ タイトル設定</h2>
+      <input type="text" id="appTitleInput" placeholder="タイトル" />
+      <button onclick="saveTitle()">保存</button>
+      <p id="titleStatus" style="color:green;"></p>
+    </div>
+
+    <!-- テーマ設定 -->
+    <div class="section">
+      <h2>🌃 テーマ設定</h2>
+      <label><input type="checkbox" id="themeToggle" /> ダークモードを有効化</label>
+    </div>
+
+  </div>
+
+  <!-- Firebase ロジック -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/9.22.2/firebase-app.js";
+    import { getAuth, onAuthStateChanged, signOut, updateProfile } from "https://www.gstatic.com/firebasejs/9.22.2/firebase-auth.js";
+    import {
+      getFirestore, doc, setDoc, getDoc, getDocs,
+      collection, query, where, deleteDoc, serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCVbcXbhf9-7-io4hFaibu6SbVGUE5jkGs",
+      authDomain: "shinchoku-59fb1.firebaseapp.com",
+      projectId: "shinchoku-59fb1",
+      storageBucket: "shinchoku-59fb1.appspot.com",
+      messagingSenderId: "959636098486",
+      appId: "1:959636098486:web:7e606eeeca4667b77ec517"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    const userNameSpan = document.getElementById("userName");
+    const userEmailSpan = document.getElementById("userEmail");
+    const nameForm = document.getElementById("nameForm");
+    const newDisplayName = document.getElementById("newDisplayName");
+    const nameStatus = document.getElementById("nameStatus");
+    const logoutButton = document.getElementById("logoutButton");
+
+    const groupNameInput = document.getElementById("groupNameInput");
+    const createGroupBtn = document.getElementById("createGroupBtn");
+    const inviteCodeInput = document.getElementById("inviteCodeInput");
+    const joinGroupBtn = document.getElementById("joinGroupBtn");
+
+    const currentGroupNameEl = document.getElementById("currentGroupName");
+    const currentGroupBadgeEl = document.getElementById("currentGroupBadge");
+
+    const groupListEl = document.getElementById("groupList");
+    const groupEmptyHint = document.getElementById("groupEmptyHint");
+
+    const memberDetailToggle = document.getElementById("memberDetailToggle");
+    const memberDetailPanel = document.getElementById("memberDetailPanel");
+    const memberDetailList = document.getElementById("memberDetailList");
+    const memberDetailEmpty = document.getElementById("memberDetailEmpty");
+
+    let currentUid = null;
+
+    onAuthStateChanged(auth, async user => {
+      if (!user) { location.href = "login.html"; return; }
+
+      currentUid = user.uid;
+      userNameSpan.textContent = user.displayName || "（未設定）";
+      userEmailSpan.textContent = user.email;
+
+      await ensureCurrentGroupIsMine();
+      await refreshCurrentGroupDisplay();
+      await renderMyGroups();
+    });
+
+    nameForm.addEventListener("submit", async e => {
+      e.preventDefault();
+      const newName = newDisplayName.value.trim();
+      if (!newName) return alert("ユーザー名を入力してください");
+
+      const user = auth.currentUser;
+      await updateProfile(user, { displayName: newName });
+
+      nameStatus.textContent = "変更しました";
+      userNameSpan.textContent = newName;
+      newDisplayName.value = "";
+    });
+
+    logoutButton.addEventListener("click", async () => {
+      clearCurrentGroupLocal();
+      await signOut(auth);
+      location.href = "login.html";
+    });
+
+    function setCurrentGroup(id, name, role) {
+      localStorage.setItem("currentGroup", id);
+      localStorage.setItem("currentGroupName", name);
+      localStorage.setItem("currentGroupRole", role);
+    }
+    function clearCurrentGroupLocal() {
+      localStorage.removeItem("currentGroup");
+      localStorage.removeItem("currentGroupName");
+      localStorage.removeItem("currentGroupRole");
+    }
+    function getCurrentGroup() {
+      return {
+        id: localStorage.getItem("currentGroup"),
+        name: localStorage.getItem("currentGroupName"),
+        role: localStorage.getItem("currentGroupRole")
+      };
+    }
+
+    async function ensureCurrentGroupIsMine() {
+      const gid = localStorage.getItem("currentGroup");
+      if (!gid || !currentUid) return;
+
+      const memberDoc = await getDoc(doc(db, "groupMembers", `${gid}_${currentUid}`));
+      if (!memberDoc.exists()) clearCurrentGroupLocal();
+    }
+
+    async function refreshCurrentGroupDisplay() {
+      const g = getCurrentGroup();
+      if (g.id) {
+        currentGroupNameEl.textContent = `${g.name}（${g.id}）`;
+        currentGroupBadgeEl.style.display = (g.role === "owner") ? "inline-block" : "none";
+      } else {
+        currentGroupNameEl.textContent = "（未選択）";
+        currentGroupBadgeEl.style.display = "none";
+      }
+    }
+
+    function generateInviteCode() {
+      const CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      return Array.from({ length: 6 }, () =>
+        CHARS[Math.floor(Math.random() * CHARS.length)]
+      ).join("");
+    }
+
+    function generateGroupId() {
+      return (Date.now().toString(36) + Math.random().toString(36).substring(2, 12))
+        .toUpperCase()
+        .replace(/[^A-Z0-9]/g, "")
+        .substring(0, 10);
+    }
+
+    createGroupBtn.addEventListener("click", async () => {
+      if (!currentUid) return;
+
+      const name = groupNameInput.value.trim();
+      if (!name) return alert("グループ名を入力してください");
+
+      const gid = generateGroupId();
+      const invite = generateInviteCode();
+      const user = auth.currentUser;
+
+      await setDoc(doc(db, "groups", gid), {
+        name,
+        inviteCode: invite,
+        ownerUid: currentUid,
+        createdAt: serverTimestamp()
+      });
+
+      await setDoc(doc(db, "groupMembers", `${gid}_${currentUid}`), {
+        uid: currentUid,
+        groupId: gid,
+        role: "owner",
+        displayName: user.displayName || "未設定ユーザー",
+        joinedAt: serverTimestamp()
+      });
+
+      setCurrentGroup(gid, name, "owner");
+      await refreshCurrentGroupDisplay();
+      await renderMyGroups();
+
+      alert(`グループ作成完了\nID: ${gid}\n招待コード: ${invite}`);
+      groupNameInput.value = "";
+    });
+
+    joinGroupBtn.addEventListener("click", async () => {
+      if (!currentUid) return;
+
+      const code = inviteCodeInput.value.trim().toUpperCase();
+      if (code.length !== 6) return alert("招待コードは6文字です");
+
+      const q = query(collection(db, "groups"), where("inviteCode", "==", code));
+      const snap = await getDocs(q);
+      if (snap.empty) return alert("招待コードが無効です");
+
+      const gDoc = snap.docs[0];
+      const gid = gDoc.id;
+      const g = gDoc.data();
+      const user = auth.currentUser;
+
+      await setDoc(doc(db, "groupMembers", `${gid}_${currentUid}`), {
+        uid: currentUid,
+        groupId: gid,
+        role: (g.ownerUid === currentUid ? "owner" : "member"),
+        displayName: user.displayName || "未設定ユーザー",
+        joinedAt: serverTimestamp()
+      });
+
+      setCurrentGroup(gid, g.name, (g.ownerUid === currentUid ? "owner" : "member"));
+      await refreshCurrentGroupDisplay();
+      await renderMyGroups();
+
+      alert(`${g.name} に参加しました`);
+      inviteCodeInput.value = "";
+    });
+
+    async function renderMyGroups() {
+      groupListEl.innerHTML = "";
+      const q = query(collection(db, "groupMembers"), where("uid", "==", currentUid));
+      const snap = await getDocs(q);
+
+      if (snap.empty) {
+        groupEmptyHint.style.display = "block";
+        return;
+      }
+
+      groupEmptyHint.style.display = "none";
+      const current = getCurrentGroup();
+
+      for (const m of snap.docs) {
+        const { groupId: gid, role } = m.data();
+        const gSnap = await getDoc(doc(db, "groups", gid));
+        if (!gSnap.exists()) continue;
+
+        const g = gSnap.data();
+        const li = document.createElement("li");
+        li.className = "item";
+
+        li.innerHTML = `
+          <div>
+            <strong>${g.name}</strong>
+            <span class="badge">${role}</span><br>
+            <span class="mono">ID: ${gid}</span>
+          </div>
+        `;
+
+        const right = document.createElement("div");
+        right.style.display = "flex";
+        right.style.gap = "0.5em";
+
+        if (current.id === gid) {
+          right.innerHTML += `<span class="current-group-badge-list">現在のグループ</span>`;
+        } else {
+          const joinBtn2 = document.createElement("button");
+          joinBtn2.className = "join-btn";
+          joinBtn2.textContent = "参加する";
+          joinBtn2.onclick = async () => {
+            setCurrentGroup(gid, g.name, role);
+            await refreshCurrentGroupDisplay();
+            await renderMyGroups();
+          };
+          right.appendChild(joinBtn2);
+        }
+
+        if (role === "owner") {
+          const inviteBtn = document.createElement("button");
+          inviteBtn.className = "copy";
+          inviteBtn.textContent = "招待コード表示";
+          inviteBtn.onclick = () => {
+            navigator.clipboard.writeText(g.inviteCode);
+            alert("コピーしました: " + g.inviteCode);
+          };
+
+          const del = document.createElement("button");
+          del.className = "danger";
+          del.textContent = "削除";
+          del.onclick = async () => {
+            if (!confirm("このグループを削除しますか？")) return;
+
+            await deleteDoc(doc(db, "groups", gid));
+            await deleteDoc(doc(db, "groupMembers", `${gid}_${currentUid}`));
+
+            if (current.id === gid) clearCurrentGroupLocal();
+            await refreshCurrentGroupDisplay();
+            await renderMyGroups();
+          };
+
+          right.appendChild(inviteBtn);
+          right.appendChild(del);
+        } else {
+          const leave = document.createElement("button");
+          leave.className = "secondary";
+          leave.textContent = "退出";
+          leave.onclick = async () => {
+            if (!confirm("このグループから退出しますか？")) return;
+
+            await deleteDoc(doc(db, "groupMembers", `${gid}_${currentUid}`));
+
+            if (current.id === gid) clearCurrentGroupLocal();
+            await refreshCurrentGroupDisplay();
+            await renderMyGroups();
+          };
+          right.appendChild(leave);
+        }
+
+        li.appendChild(right);
+        groupListEl.appendChild(li);
+      }
+    }
+
+    async function refreshMemberDetailPanel() {
+      memberDetailList.innerHTML = "";
+      memberDetailEmpty.style.display = "none";
+
+      const g = getCurrentGroup();
+      if (!g.id) {
+        memberDetailEmpty.style.display = "block";
+        memberDetailEmpty.textContent = "※ グループが選択されていません";
+        return;
+      }
+
+      const mQ = query(collection(db, "groupMembers"), where("groupId", "==", g.id));
+      const mSnap = await getDocs(mQ);
+
+      if (mSnap.empty) {
+        memberDetailEmpty.style.display = "block";
+        memberDetailEmpty.textContent = "※ メンバーがいません";
+        return;
+      }
+
+      const isCurrentOwner = (g.role === "owner");
+
+      mSnap.forEach(docu => {
+        const d = docu.data();
+        const uid = d.uid;
+        const role = d.role || "member";
+        const name = d.displayName || "名称未設定";
+        const isSelf = (uid === currentUid);
+
+        const li = document.createElement("li");
+        li.className = "item";
+
+        li.innerHTML = `
+          <div class="member-item-header">
+            <div class="member-item-header-title">
+              <strong>${name}</strong>
+              <span class="badge">${role === "owner" ? "オーナー" : "メンバー"}</span>
+              ${isSelf ? "<span class='badge'>あなた</span>" : ""}
+            </div>
+            <div class="member-toggle-icon">▼</div>
+          </div>
+          <div class="member-item-body">
+            <p class="muted">UID: ${uid}</p>
+            <div class="member-actions"></div>
+          </div>
+        `;
+
+        const header = li.querySelector(".member-item-header");
+        const body = li.querySelector(".member-item-body");
+        const actions = li.querySelector(".member-actions");
+
+        header.onclick = () => {
+          body.style.display = (body.style.display === "block") ? "none" : "block";
+        };
+
+        if (isCurrentOwner) {
+          if (!isSelf) {
+            if (role !== "owner") {
+              const ownerBtn = document.createElement("button");
+              ownerBtn.className = "success";
+              ownerBtn.textContent = "オーナーにする";
+              ownerBtn.onclick = async (ev) => {
+                ev.stopPropagation();
+                await transferOwnership(g.id, g.name, uid, name);
+              };
+              actions.appendChild(ownerBtn);
+            }
+
+            const kickBtn = document.createElement("button");
+            kickBtn.className = "danger";
+            kickBtn.textContent = "除名";
+            kickBtn.onclick = async (ev) => {
+              ev.stopPropagation();
+              await removeMember(g.id, uid, name);
+            };
+            actions.appendChild(kickBtn);
+          } else {
+            actions.innerHTML = `<span class="muted">※ 自分自身は除名できません</span>`;
+          }
+        } else {
+          actions.innerHTML = `<span class="muted">※ 詳細操作はオーナーのみ</span>`;
+        }
+
+        memberDetailList.appendChild(li);
+      });
+    }
+
+    async function transferOwnership(groupId, groupName, targetUid, targetName) {
+      const g = getCurrentGroup();
+      if (g.role !== "owner") return alert("オーナー権限がありません");
+
+      if (!confirm(`${targetName} さんにオーナー権限を譲渡しますか？\nあなたはメンバーになります。`))
+        return;
+
+      await setDoc(doc(db, "groups", groupId), { ownerUid: targetUid }, { merge: true });
+      await setDoc(doc(db, "groupMembers", `${groupId}_${currentUid}`), { role: "member" }, { merge: true });
+      await setDoc(doc(db, "groupMembers", `${groupId}_${targetUid}`), { role: "owner" }, { merge: true });
+
+      setCurrentGroup(groupId, groupName, "member");
+      await refreshCurrentGroupDisplay();
+      await renderMyGroups();
+      await refreshMemberDetailPanel();
+
+      alert("オーナー権限を譲渡しました");
+    }
+
+    async function removeMember(groupId, targetUid, targetName) {
+      const g = getCurrentGroup();
+      if (g.role !== "owner") return alert("オーナー権限がありません");
+
+      if (!confirm(`${targetName} さんを除名しますか？`)) return;
+
+      await deleteDoc(doc(db, "groupMembers", `${groupId}_${targetUid}`));
+      await refreshMemberDetailPanel();
+      await renderMyGroups();
+    }
+
+    memberDetailToggle.addEventListener("click", async () => {
+      if (memberDetailPanel.style.display === "block") {
+        memberDetailPanel.style.display = "none";
+      } else {
+        await refreshMemberDetailPanel();
+        memberDetailPanel.style.display = "block";
+      }
+    });
+
+    window.saveNotifySetting = () => {
+      localStorage.setItem("taskNotifyMinutes", document.getElementById("taskNotify").value);
+      localStorage.setItem("scheduleNotifyMinutes", document.getElementById("scheduleNotify").value);
+      document.getElementById("notifyStatus").textContent = "保存しました";
+    };
+
+    window.saveTitle = () => {
+      const t = document.getElementById("appTitleInput").value.trim();
+      if (!t) return alert("タイトルを入力してください");
+      localStorage.setItem("appTitle", t);
+      document.getElementById("appTitle").textContent = t + " - 設定";
+      document.title = t + " - 設定";
+      document.getElementById("titleStatus").textContent = "保存しました";
+    };
+
+    window.addEventListener("DOMContentLoaded", () => {
+      const savedTitle = localStorage.getItem("appTitle");
+      if (savedTitle) {
+        document.getElementById("appTitle").textContent = savedTitle + " - 設定";
+        document.title = savedTitle + " - 設定";
+        document.getElementById("appTitleInput").value = savedTitle;
+      }
+
+      document.getElementById("taskNotify").value =
+        localStorage.getItem("taskNotifyMinutes") || "10";
+      document.getElementById("scheduleNotify").value =
+        localStorage.getItem("scheduleNotifyMinutes") || "10";
+
+      const toggle = document.getElementById("themeToggle");
+      toggle.checked = (localStorage.getItem("theme") === "dark");
+      toggle.onclick = () => {
+        localStorage.setItem("theme", toggle.checked ? "dark" : "light");
+        location.reload();
+      };
+    });
+  </script>
+
+</body>
+</html>
+
+
+
+

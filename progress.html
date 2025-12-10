@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <title>進捗表示</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body {
+      font-family: sans-serif;
+      background: #f9f9f9;
+      margin: 0;
+      padding: 0;
+      transition: background 0.3s, color 0.3s;
+    }
+    body.dark {
+      background: #121212;
+      color: #f0f0f0;
+    }
+    header {
+      background: #007bff;
+      color: white;
+      padding: 1em;
+      text-align: center;
+      position: relative;
+    }
+    .header-setting {
+      position: absolute;
+      top: 1em;
+      right: 1em;
+      font-size: 1.2em;
+    }
+    .header-setting a {
+      color: white;
+      text-decoration: none;
+    }
+    nav {
+      background: #eee;
+      padding: 1em;
+      display: flex;
+      gap: 1em;
+      justify-content: center;
+    }
+    body.dark nav {
+      background: #1e1e1e;
+    }
+    nav a {
+      text-decoration: none;
+      color: #007bff;
+      font-weight: bold;
+    }
+    .container {
+      padding: 2em;
+      max-width: 1000px;
+      margin: auto;
+    }
+    .section {
+      background: white;
+      padding: 1.5em;
+      margin-bottom: 2em;
+      border-radius: 8px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+    }
+    body.dark .section {
+      background: #1f1f1f;
+      box-shadow: 0 2px 6px rgba(255,255,255,0.1);
+    }
+    canvas {
+      max-width: 400px;
+      margin: 1em auto;
+      display: block;
+    }
+    ul {
+      list-style: none;
+      padding: 0;
+    }
+    li {
+      margin-bottom: 0.5em;
+      padding: 0.5em;
+      border-bottom: 1px solid #ddd;
+      display: flex;
+      flex-direction: column;
+    }
+    body.dark li {
+      border-bottom: 1px solid #444;
+    }
+    .actions {
+      display: flex;
+      gap: 0.5em;
+      margin-top: 0.5em;
+    }
+    .complete-button, .delete-button {
+      padding: 0.4em 0.8em;
+      border-radius: 4px;
+      border: none;
+      cursor: pointer;
+    }
+    .complete-button {
+      background: #28a745;
+      color: white;
+    }
+    .complete-button:disabled {
+      background: #ccc;
+      cursor: not-allowed;
+    }
+    .delete-button {
+      background: #dc3545;
+      color: white;
+    }
+    .countdown, .completedAt {
+      font-size: 0.9em;
+      color: #555;
+      margin-top: 0.3em;
+    }
+    body.dark .countdown, body.dark .completedAt {
+      color: #ccc;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1 id="appTitle">進捗表示</h1>
+
+    <div class="header-setting">
+      <a href="settings.html" title="判定ルール設定">⚙️</a>
+    </div>
+  </header>
+
+  <nav>
+    <a href="dashboard.html">ダッシュボード</a>
+    <a href="task.html">タスク登録</a>
+    <a href="schedule.html">予定登録</a>
+    <a href="progress.html">進捗表示</a>
+    <a href="group-task.html"><u>グループ</u></a>
+  </nav>
+
+  <div class="container">
+    <div class="section">
+      <h2>📊 タスク進捗状況</h2>
+      <canvas id="taskChart"></canvas>
+      <ul id="taskList"></ul>
+    </div>
+
+    <div class="section">
+      <h2>🔁 繰り返しのタスク</h2>
+      <canvas id="repeatChart"></canvas>
+      <ul id="repeatTaskList"></ul>
+    </div>
+
+    <div class="section">
+      <h2>📅 予定進捗状況</h2>
+      <canvas id="scheduleChart"></canvas>
+      <ul id="scheduleList"></ul>
+    </div>
+  </div>
+
+  <script type="module">
+
+    
+
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/9.22.2/firebase-app.js";
+    import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/9.22.2/firebase-auth.js";
+    import {
+      getFirestore, collection, query, where, getDocs,
+      updateDoc, deleteDoc, doc
+    } from "https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore.js";
+
+    // Firebase 設定
+    const firebaseConfig = {
+      apiKey: "AIzaSyCVbcXbhf9-7-io4hFaibu6SbVGUE5jkGs",
+      authDomain: "shinchoku-59fb1.firebaseapp.com",
+      projectId: "shinchoku-59fb1",
+      storageBucket: "shinchoku-59fb1.appspot.com",
+      messagingSenderId: "959636098486",
+      appId: "1:959636098486:web:7e606eeeca4667b77ec517"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    // 🔁 繰り返し表示用バッジ
+    const repeatBadgeForTask = (d) => {
+      if(d.repeatType === 'daily') return ' 🔁(毎日)';
+      if(d.repeatType === 'weekly') return ` 🔁(${(d.repeatDays||[]).join(',')})`;
+      return '';
+    };
+
+    const formatRemaining = (ms) => {
+      if (ms <= 0) return "⏰ 期限切れ";
+      const s = Math.floor((ms / 1000) % 60);
+      const m = Math.floor((ms / (1000 * 60)) % 60);
+      const h = Math.floor(ms / (1000 * 60 * 60));
+      return `残り ${h}時間${m}分${s}秒`;
+    };
+
+    onAuthStateChanged(auth, async user => {
+      if (!user) return alert("ログインしてください");
+      const uid = user.uid;
+      const now = new Date();
+
+      const taskSnap = await getDocs(query(collection(db, "tasks"), where("uid", "==", uid)));
+      let done = 0, pending = 0, failed = 0;
+      let repDone = 0, repPending = 0, repFailed = 0;
+      const taskList = document.getElementById("taskList");
+      const repeatTaskList = document.getElementById("repeatTaskList");
+      taskList.innerHTML = "";
+      repeatTaskList.innerHTML = "";
+
+      
+      taskSnap.forEach(t => {
+        const d = t.data();
+        const isRepeat = d.repeatType && d.repeatType !== 'none';
+
+        const deadline = new Date();
+        const [h, m] = d.time.split(":");
+        deadline.setHours(h, m, 0, 0);
+
+        if (!isRepeat) {
+          // --- 単発のみ：チャート集計＋通常リスト ---
+          const li = document.createElement("li");
+          d.completed ? done++ : deadline < now ? failed++ : pending++;
+
+          const main = document.createElement("div");
+          main.textContent = `🕒 ${d.time} - ${d.content}`; // 単発はバッジなし
+          li.appendChild(main);
+
+          if (d.completedAt) {
+            const ca = document.createElement("div");
+            ca.className = "completedAt";
+            ca.textContent = `✅ 達成: ${new Date(d.completedAt.toDate()).toLocaleString()}`;
+            li.appendChild(ca);
+          } else {
+            const cd = document.createElement("div");
+            cd.className = "countdown";
+            const update = () => { cd.textContent = formatRemaining(deadline - new Date()); };
+            update(); setInterval(update, 1000);
+            li.appendChild(cd);
+          }
+
+          const actions = document.createElement("div");
+          actions.className = "actions";
+
+          const completeBtn = document.createElement("button");
+          completeBtn.textContent = "完了";
+          completeBtn.className = "complete-button";
+          completeBtn.disabled = d.completed || deadline < now;
+          completeBtn.onclick = async () => {
+            await updateDoc(doc(db, "tasks", t.id), { completed: true, completedAt: new Date() });
+            location.reload();
+          };
+          actions.appendChild(completeBtn);
+
+          const deleteBtn = document.createElement("button");
+          deleteBtn.textContent = "削除";
+          deleteBtn.className = "delete-button";
+          deleteBtn.onclick = async () => {
+            if (confirm("削除しますか？")) {
+              await deleteDoc(doc(db, "tasks", t.id));
+              location.reload();
+            }
+          };
+          actions.appendChild(deleteBtn);
+          li.appendChild(actions);
+
+          taskList.appendChild(li);
+        } else {
+
+          const li = document.createElement("li");
+
+          const main = document.createElement("div");
+          main.textContent = `🕒 ${d.time} - ${d.content}${repeatBadgeForTask(d)}`;
+          li.appendChild(main);
+
+          // 今日分の状態を算出
+          const toJSTDate = (dt) => new Date(dt.getTime() + 9*60*60*1000).toISOString().split("T")[0];
+          const todayStr = toJSTDate(new Date());
+          const lastDoneStr = d.lastCompletedAt ? toJSTDate(d.lastCompletedAt.toDate()) : null;
+          const isDoneToday = lastDoneStr === todayStr;
+          if (isDoneToday) { repDone++; } else if (deadline < now) { repFailed++; } else { repPending++; }
+
+          const cd = document.createElement("div");
+          cd.className = "countdown";
+          const update = () => { cd.textContent = isDoneToday ? "✅ 本日分は完了" : formatRemaining(deadline - new Date()); };
+          update(); setInterval(update, 1000);
+          li.appendChild(cd);
+
+          const actions = document.createElement("div");
+          actions.className = "actions";
+
+          const completeBtn = document.createElement("button");
+          completeBtn.textContent = "完了";
+          completeBtn.className = "complete-button";
+          completeBtn.disabled = isDoneToday;
+          completeBtn.onclick = async () => {
+            await updateDoc(doc(db, "tasks", t.id), { lastCompletedAt: new Date() });
+            location.reload();
+          };
+          actions.appendChild(completeBtn);
+
+          const deleteBtn = document.createElement("button");
+          deleteBtn.textContent = "削除";
+          deleteBtn.className = "delete-button";
+          deleteBtn.onclick = async () => {
+            if (confirm("削除しますか？")) {
+              await deleteDoc(doc(db, "tasks", t.id));
+              location.reload();
+            }
+          };
+          actions.appendChild(deleteBtn);
+          li.appendChild(actions);
+
+          repeatTaskList.appendChild(li);
+        }
+      });
+
+
+      new Chart(document.getElementById("taskChart"), {
+        type: "doughnut",
+        data: {
+          labels: ["完了", "未完了", "未達成"],
+          datasets: [{ data: [done, pending, failed], backgroundColor: ["#28a745", "#ffc107", "#dc3545"] }]
+        },
+        options: { plugins: { legend: { position: "bottom" } } }
+      });
+
+      // 繰り返しタスクのチャート
+      new Chart(document.getElementById("repeatChart"), {
+        type: "doughnut",
+        data: {
+          labels: ["完了", "未完了", "未達成"],
+          datasets: [{ data: [repDone, repPending, repFailed], backgroundColor: ["#28a745", "#ffc107", "#dc3545"] }]
+        },
+        options: { plugins: { legend: { position: "bottom" } } }
+      });
+
+
+      const scheduleSnap = await getDocs(query(collection(db, "schedules"), where("uid", "==", uid)));
+      let sDone = 0, sPending = 0, sFailed = 0;
+      const scheduleList = document.getElementById("scheduleList");
+      scheduleList.innerHTML = "";
+
+      scheduleSnap.forEach(s => {
+        const d = s.data();
+        const li = document.createElement("li");
+        const schTime = new Date(`${d.date}T${d.time}`);
+
+        d.completed ? sDone++ : schTime < now ? sFailed++ : sPending++;
+
+        const main = document.createElement("div");
+        main.textContent = `📅 ${d.date} 🕒 ${d.time} - ${d.content}`;
+        li.appendChild(main);
+
+        if (d.completedAt) {
+          const ca = document.createElement("div");
+          ca.className = "completedAt";
+          ca.textContent = `✅ 達成: ${new Date(d.completedAt.toDate()).toLocaleString()}`;
+          li.appendChild(ca);
+        } else {
+          const cd = document.createElement("div");
+          cd.className = "countdown";
+          const update = () => {
+            cd.textContent = formatRemaining(schTime - new Date());
+          };
+          update();
+          setInterval(update, 1000);
+          li.appendChild(cd);
+        }
+
+        const actions = document.createElement("div");
+        actions.className = "actions";
+
+        const completeBtn = document.createElement("button");
+        completeBtn.textContent = "完了";
+        completeBtn.className = "complete-button";
+        completeBtn.disabled = d.completed || schTime < now;
+        completeBtn.onclick = async () => {
+          await updateDoc(doc(db, "schedules", s.id), { completed: true, completedAt: new Date() });
+          location.reload();
+        };
+        actions.appendChild(completeBtn);
+
+        const deleteBtn = document.createElement("button");
+        deleteBtn.textContent = "削除";
+        deleteBtn.className = "delete-button";
+        deleteBtn.onclick = async () => {
+          if (confirm("削除しますか？")) {
+            await deleteDoc(doc(db, "schedules", s.id));
+            location.reload();
+          }
+        };
+        actions.appendChild(deleteBtn);
+        li.appendChild(actions);
+
+        scheduleList.appendChild(li);
+      });
+
+      new Chart(document.getElementById("scheduleChart"), {
+        type: "doughnut",
+        data: {
+          labels: ["完了", "未完了", "未達成"],
+          datasets: [{ data: [sDone, sPending, sFailed], backgroundColor: ["#28a745", "#ffc107", "#dc3545"] }]
+        },
+        options: { plugins: { legend: { position: "bottom" } } }
+      });
+    });
+
+    // ダークモード
+    const theme = localStorage.getItem("theme");
+    if (theme === "dark") {
+      document.body.classList.add("dark");
+    }
+  </script>
+
+<script>
+  const savedTitle = localStorage.getItem("appTitle");
+  if (savedTitle) {
+    document.getElementById("appTitle").textContent = savedTitle ;
+    document.title = savedTitle ;
+  }
+</script>
+</body>
+</html>
+
+
+
+
+

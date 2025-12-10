@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <title>予定登録</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+  <script>
+    const theme = localStorage.getItem("theme");
+    if (theme === "dark") {
+      document.documentElement.classList.add("dark");
+    }
+  </script>
+  <style>
+    :root {
+      --bg: #f9f9f9; --text: #000; --card: #fff;
+      --border: #ccc; --nav-bg: #eee; --nav-text: #007bff;
+    }
+    .dark {
+      --bg: #121212; --text: #f5f5f5; --card: #1e1e1e;
+      --border: #555; --nav-bg: #1e1e1e; --nav-text: #66b2ff;
+    }
+    body {
+      font-family: sans-serif;
+      background: var(--bg); color: var(--text);
+      margin: 0; padding: 0;
+    }
+    header {
+      background: #007bff; color: white;
+      padding: 1em; text-align: center; position: relative;
+    }
+    .header-setting {
+      position: absolute; top: 1em; right: 1em; font-size: 1.2em;
+    }
+    .header-setting a {
+      color: white; text-decoration: none;
+    }
+    nav {
+      background: var(--nav-bg); padding: 1em;
+      display: flex; gap: 1em; justify-content: center;
+    }
+    nav a {
+      text-decoration: none; color: var(--nav-text);
+      font-weight: bold;
+    }
+    .container {
+      padding: 2em; max-width: 900px; margin: auto;
+    }
+    .section {
+      background: var(--card); padding: 1.5em;
+      margin-bottom: 2em; border-radius: 8px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+    }
+    input, textarea, button {
+      padding: 0.6em; margin: 0.5em 0.2em;
+      font-size: 1em; border-radius: 4px;
+      background: var(--card); color: var(--text);
+      border: 1px solid var(--border);
+    }
+    textarea { width: 100%; resize: vertical; }
+    button {
+      background-color: #007bff; color: white;
+      border: none; cursor: pointer;
+    }
+    button:hover { background-color: #0056b3; }
+    ul { list-style: none; padding: 0; }
+    li {
+      margin-bottom: 0.5em; padding: 0.5em;
+      border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between;
+      align-items: flex-start; flex-wrap: wrap;
+    }
+    .schedule-actions button {
+      margin-left: 0.3em;
+      background-color: #6c757d;
+    }
+    .schedule-actions button.delete {
+      background-color: #dc3545;
+    }
+    .schedule-actions button.edit {
+      background-color: #ffc107; color: black;
+    }
+    .schedule-actions button.complete {
+      background-color: #28a745;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1 id="appTitle">予定登録</h1>
+    <div class="header-setting">
+      <a href="settings.html" title="設定ページ">⚙️</a>
+    </div>
+  </header>
+  <nav>
+    <a href="dashboard.html">ダッシュボード</a>
+    <a href="task.html">タスク登録</a>
+    <a href="schedule.html">予定登録</a>
+    <a href="progress.html">進捗表示</a>
+    <a href="group-task.html"><u>グループ</u></a>
+  </nav>
+  <div class="container">
+    <div class="section">
+      <h2>🗓️ 予定を登録</h2>
+      <form id="scheduleForm">
+        <input type="text" id="scheduleContent" placeholder="予定内容" required />
+        <input type="text" id="scheduleDate" placeholder="日付" required />
+        <input type="time" id="scheduleTime" required />
+        <textarea id="scheduleNote" placeholder="メモ（任意）" rows="3"></textarea>
+        <input type="text" id="calendarLabel" placeholder="カレンダー表示名" />
+        <label><input type="checkbox" id="notifyToggle" /> 通知をオンにする</label><br>
+        <button type="submit">登録</button>
+      </form>
+      <div id="reminderMessage" style="display:none; color:green; margin-top:1em;">✅ リマインダーが設定されました</div>
+    </div>
+    <div class="section">
+      <h2>📋 登録済み予定</h2>
+      <ul id="scheduleList"></ul>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+  <script type="module">
+
+    
+
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/9.22.2/firebase-app.js";
+    import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/9.22.2/firebase-auth.js";
+    import {
+      getFirestore, collection, addDoc, getDocs, query,
+      where, deleteDoc, doc, updateDoc
+    } from "https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore.js";
+
+    flatpickr("#scheduleDate", { dateFormat: "Y-m-d", minDate: "today" });
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCVbcXbhf9-7-io4hFaibu6SbVGUE5jkGs",
+      authDomain: "shinchoku-59fb1.firebaseapp.com",
+      projectId: "shinchoku-59fb1",
+      storageBucket: "shinchoku-59fb1.appspot.com",
+      messagingSenderId: "959636098486",
+      appId: "1:959636098486:web:7e606eeeca4667b77ec517"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    const form = document.getElementById('scheduleForm');
+    const listEl = document.getElementById('scheduleList');
+    const contentEl = document.getElementById('scheduleContent');
+    const dateEl = document.getElementById('scheduleDate');
+    const timeEl = document.getElementById('scheduleTime');
+    const noteEl = document.getElementById('scheduleNote');
+    const labelEl = document.getElementById('calendarLabel');
+    const notifyToggle = document.getElementById('notifyToggle');
+    const reminderEl = document.getElementById('reminderMessage');
+
+    let editId = null;
+    let currentUID = null;
+
+    onAuthStateChanged(auth, async user => {
+      if (!user) {
+        alert("ログインが必要です");
+        location.href = "login.html";
+        return;
+      }
+      currentUID = user.uid;
+      loadSchedules();
+    });
+
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      const content = contentEl.value;
+      const date = dateEl.value;
+      const time = timeEl.value;
+      const note = noteEl.value;
+      const calendarLabel = labelEl.value.trim() || "予定あり";
+      const notify = notifyToggle.checked;
+
+      const scheduleDateTime = new Date(`${date}T${time}`);
+      if (scheduleDateTime <= new Date()) {
+        alert("過去の日時は指定できません。");
+        return;
+      }
+
+      const scheduleData = {
+        uid: currentUID,
+        content,
+        date,
+        time,
+        note,
+        calendarLabel,
+        notify,
+        completed: false
+      };
+
+      if (editId) {
+        await updateDoc(doc(db, "schedules", editId), scheduleData);
+        editId = null;
+      } else {
+        await addDoc(collection(db, "schedules"), scheduleData);
+        if (notify) setReminder(content, scheduleDateTime);
+      }
+
+      form.reset();
+      reminderEl.style.display = notify ? 'block' : 'none';
+      loadSchedules();
+    });
+
+    async function loadSchedules() {
+      const q = query(collection(db, "schedules"), where("uid", "==", currentUID));
+      const snapshot = await getDocs(q);
+      listEl.innerHTML = '';
+
+      snapshot.forEach(docSnap => {
+        const d = docSnap.data();
+        if (d.completed) return;
+
+        const li = document.createElement('li');
+        const noteText = d.note ? `<br>🗒 ${d.note}` : '';
+        const labelText = d.calendarLabel ? `<br>📌 ${d.calendarLabel}` : '';
+        const notifyIcon = d.notify ? '🔔 通知ON' : '🔕 通知OFF';
+
+        li.innerHTML = `📅 ${d.date} 🕒 ${d.time} - ${d.content}<br>${notifyIcon}${noteText}${labelText}`;
+
+        const actions = document.createElement('div');
+        actions.className = 'schedule-actions';
+
+        const editBtn = document.createElement('button');
+        editBtn.textContent = '編集';
+        editBtn.className = 'edit';
+        editBtn.onclick = () => {
+          contentEl.value = d.content;
+          dateEl.value = d.date;
+          timeEl.value = d.time;
+          noteEl.value = d.note || '';
+          labelEl.value = d.calendarLabel || '';
+          notifyToggle.checked = d.notify || false;
+          editId = docSnap.id;
+        };
+
+        const deleteBtn = document.createElement('button');
+        deleteBtn.textContent = '削除';
+        deleteBtn.className = 'delete';
+        deleteBtn.onclick = async () => {
+          if (confirm("削除しますか？")) {
+            await deleteDoc(doc(db, "schedules", docSnap.id));
+            loadSchedules();
+          }
+        };
+
+        const completeBtn = document.createElement('button');
+        completeBtn.textContent = '完了';
+        completeBtn.className = 'complete';
+        completeBtn.onclick = async () => {
+          await updateDoc(doc(db, "schedules", docSnap.id), { completed: true });
+          loadSchedules();
+        };
+
+        actions.appendChild(editBtn);
+        actions.appendChild(deleteBtn);
+        actions.appendChild(completeBtn);
+        li.appendChild(actions);
+        listEl.appendChild(li);
+      });
+    }
+
+    function setReminder(content, datetime) {
+      const diff = datetime - new Date();
+      if (diff <= 0) return;
+      if (Notification.permission !== "granted") Notification.requestPermission();
+      setTimeout(() => {
+        if (Notification.permission === "granted") {
+          new Notification("🔔 予定リマインダー", {
+            body: `「${content}」の時間になりました！`
+          });
+        }
+      }, diff);
+    }
+  </script>
+
+  <script>
+    const savedTitle = localStorage.getItem("appTitle");
+    if (savedTitle) {
+      document.getElementById("appTitle").textContent = savedTitle;
+      document.title = savedTitle;
+    }
+  </script>
+</body>
+</html>
+
+
+
+
+
+

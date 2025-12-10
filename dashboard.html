@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <title>ダッシュボード</title>
+  <script>
+    const theme = localStorage.getItem("theme");
+    if (theme === "dark") {
+      document.documentElement.style.setProperty('--bg-color', '#121212');
+      document.documentElement.style.setProperty('--text-color', '#f5f5f5');
+      document.documentElement.style.setProperty('--card-bg', '#1e1e1e');
+      document.documentElement.style.setProperty('--nav-bg-color', '#1e1e1e');
+      document.documentElement.style.setProperty('--nav-text-color', '#66b2ff');
+    } else {
+      document.documentElement.style.setProperty('--bg-color', '#f9f9f9');
+      document.documentElement.style.setProperty('--text-color', '#000000');
+      document.documentElement.style.setProperty('--card-bg', '#ffffff');
+      document.documentElement.style.setProperty('--nav-bg-color', '#eee');
+      document.documentElement.style.setProperty('--nav-text-color', '#007bff');
+    }
+  </script>
+  <link href="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.8/index.global.min.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.8/index.global.min.js"></script>
+  <style>
+    :root {
+      --bg-color: #f9f9f9;
+      --text-color: #000000;
+      --card-bg: #ffffff;
+      --nav-bg-color: #eee;
+      --nav-text-color: #007bff;
+    }
+    body {
+      font-family: sans-serif;
+      background: var(--bg-color);
+      color: var(--text-color);
+      margin: 0;
+      padding: 0;
+    }
+    header {
+      background: #007bff;
+      color: white;
+      padding: 1em;
+      text-align: center;
+      position: relative;
+    }
+    .header-setting {
+      position: absolute;
+      top: 1em;
+      right: 1em;
+      font-size: 1.2em;
+    }
+    .header-setting a {
+      color: white;
+      text-decoration: none;
+    }
+    nav {
+      background: var(--nav-bg-color);
+      padding: 1em;
+      display: flex;
+      gap: 1em;
+      justify-content: center;
+    }
+    nav a {
+      text-decoration: none;
+      color: var(--nav-text-color);
+      font-weight: bold;
+    }
+    .container {
+      padding: 2em;
+      max-width: 900px;
+      margin: auto;
+    }
+    .section {
+      background: var(--card-bg);
+      padding: 1.5em;
+      margin-bottom: 2em;
+      border-radius: 8px;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+    }
+    ul {
+      list-style: none;
+      padding: 0;
+    }
+    li {
+      margin: 0.5em 0;
+    }
+    #calendar {
+      max-width: 100%;
+      margin: 0 auto;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1 id="appTitle">進捗まる見えくん - ダッシュボード</h1>
+    <div class="header-setting">
+      <a href="settings.html" title="設定ページへ移動">⚙️</a>
+    </div>
+  </header>
+  <nav>
+    <a href="dashboard.html">ダッシュボード</a>
+    <a href="task.html">タスク登録</a>
+    <a href="schedule.html">予定登録</a>
+    <a href="progress.html">進捗表示</a>
+    <a href="group-task.html"><u>グループ</u></a>
+  </nav>
+  <div class="container">
+    <div class="section">
+      <h2>📝 今日のタスク</h2>
+      <ul id="taskList">読み込み中...</ul>
+    </div>
+    <div class="section">
+      <h2>🔁 繰り返しのタスク（7日以内）</h2>
+      <ul id="repeatTaskList"></ul>
+    </div>
+    <div class="section">
+      <h2>📅 今後の予定</h2>
+      <div id="futureSchedules">読み込み中...</div>
+    </div>
+    <div class="section">
+      <h2>📆 カレンダー進捗</h2>
+      <div id="calendar"></div>
+    </div>
+  </div>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/9.22.2/firebase-app.js";
+    import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/9.22.2/firebase-auth.js";
+    import { getFirestore, collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCVbcXbhf9-7-io4hFaibu6SbVGUE5jkGs",
+      authDomain: "shinchoku-59fb1.firebaseapp.com",
+      projectId: "shinchoku-59fb1",
+      storageBucket: "shinchoku-59fb1.appspot.com",
+      messagingSenderId: "959636098486",
+      appId: "1:959636098486:web:7e606eeeca4667b77ec517"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+// 🔁 繰り返し表示用バッジ
+function repeatBadgeForTask(task){
+  try{
+    if(task.repeatType === 'daily') return ' 🔁';
+    if(task.repeatType === 'weekly') return ' 🔁';
+  }catch(e){}
+  return '';
+}
+
+
+
+    function getJSTDateStr(date) {
+      const jst = new Date(date.getTime() + 9 * 60 * 60 * 1000);
+      return jst.toISOString().split("T")[0];
+    }
+
+    const taskList = document.getElementById("taskList");
+    const repeatTaskList = document.getElementById("repeatTaskList");
+    const futureSchedules = document.getElementById("futureSchedules");
+
+    onAuthStateChanged(auth, async (user) => {
+      if (!user) return alert("ログインしてください");
+      const uid = user.uid;
+      const now = new Date();
+      const sevenDaysLater = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+
+      const taskQuery = query(collection(db, "tasks"), where("uid", "==", uid));
+      const taskSnap = await getDocs(taskQuery);
+      taskList.innerHTML = "";
+
+      const weekDays = ['日', '月', '火', '水', '木', '金', '土'];
+      const dateList = [...Array(7)].map((_, i) => {
+        const d = new Date(now);
+        d.setDate(now.getDate() + i);
+        return d;
+      });
+
+      
+      taskSnap.forEach(doc => {
+        const task = doc.data();
+        if (task.completed) return;
+
+        dateList.forEach(date => {
+          const weekday = weekDays[date.getDay()];
+
+          // 繰り返し以外（単発）
+          const isSingle = task.repeatType === 'none' && getJSTDateStr(date) === getJSTDateStr(now);
+          if (isSingle) {
+            const [h, m] = task.time.split(":");
+            const taskTime = new Date(date);
+            taskTime.setHours(h, m, 0, 0);
+            if (taskTime >= now && taskTime <= sevenDaysLater) {
+              const li = document.createElement("li");
+              const dateStr = getJSTDateStr(date);
+              li.textContent = `📅 ${dateStr}(${weekDays[date.getDay()]}) 🕒 ${task.time} - ${task.content}`;
+              taskList.appendChild(li);
+            }
+          }
+
+          const isRepeat = task.repeatType === 'daily' ||
+                          (task.repeatType === 'weekly' && task.repeatDays?.includes(weekday));
+          if (isRepeat) {
+            const [h, m] = task.time.split(":");
+            const taskTime = new Date(date);
+            taskTime.setHours(h, m, 0, 0);
+            if (taskTime >= now && taskTime <= sevenDaysLater) {
+              const li = document.createElement("li");
+              const dateStr = getJSTDateStr(date);
+              li.textContent = `📅 ${dateStr}(${weekDays[date.getDay()]}) 🕒 ${task.time} - ${task.content} 🔁`;
+              repeatTaskList.appendChild(li);
+            }
+          }
+        });
+      });
+
+
+      const scheduleQuery = query(collection(db, "schedules"), where("uid", "==", uid));
+      const scheduleSnap = await getDocs(scheduleQuery);
+      futureSchedules.innerHTML = "";
+
+      const upcoming = [];
+      scheduleSnap.forEach(doc => {
+        const e = doc.data();
+        if (e.completed) return;
+        const eTime = new Date(`${e.date}T${e.time}`);
+        if (eTime >= now) {
+          upcoming.push(`📅 ${e.date}(${weekDays[new Date(e.date).getDay()]}) 🕒 ${e.time} - ${e.content}`);
+        }
+      });
+
+      if (upcoming.length === 0) {
+        futureSchedules.innerHTML = "<p>今後の予定はありません。</p>";
+      } else {
+        const ul = document.createElement("ul");
+        upcoming.forEach(txt => {
+          const li = document.createElement("li");
+          li.textContent = txt;
+          ul.appendChild(li);
+        });
+        futureSchedules.appendChild(ul);
+      }
+
+      loadCalendarProgress(uid);
+    });
+
+    async function loadCalendarProgress(uid) {
+      const [taskSnap, scheduleSnap] = await Promise.all([
+        getDocs(query(collection(db, "tasks"), where("uid", "==", uid))),
+        getDocs(query(collection(db, "schedules"), where("uid", "==", uid)))
+      ]);
+
+      const scheduleEvents = [];
+
+      scheduleSnap.forEach(doc => {
+        const d = doc.data();
+        if (d.completed) return;
+        scheduleEvents.push({
+          title: d.calendarLabel || "予定あり",
+          start: d.date,
+          backgroundColor: "#28a745",
+          allDay: true,
+          content: d.content
+        });
+      });
+
+      
+      // 🔁 繰り返しタスク展開表示
+      const nowJST = new Date();
+      const today = getJSTDateStr(nowJST);
+      const weekDays = ['日', '月', '火', '水', '木', '金', '土'];
+
+      // JSTで週初（日曜）
+      const startOfWeek = new Date(nowJST);
+      startOfWeek.setHours(0,0,0,0);
+      startOfWeek.setDate(nowJST.getDate() - nowJST.getDay());
+
+      taskSnap.forEach(doc => {
+        const d = doc.data();
+        if (d.completed) return;
+
+        const title = (d.calendarLabel || "予定あり") + repeatBadgeForTask(d);
+        const content = (d.content || "") + repeatBadgeForTask(d);
+
+        if (d.repeatType === 'none') {
+          // 単発は本日のみ
+          scheduleEvents.push({ title, start: today, backgroundColor: "#FFA500", allDay: true, content });
+          return;
+        }
+
+        for (let i = 0; i < 365; i++) {
+          const dObj = new Date(startOfWeek);
+          dObj.setDate(startOfWeek.getDate() + i);
+          const dateStr = getJSTDateStr(dObj);
+          if (dateStr < today) continue; // 前週分は出さない
+          const w = weekDays[dObj.getDay()];
+
+          const matchDaily = d.repeatType === 'daily';
+          const matchWeekly = d.repeatType === 'weekly' && Array.isArray(d.repeatDays) && d.repeatDays.includes(w);
+
+          if (matchDaily || matchWeekly) {
+            scheduleEvents.push({ title, start: dateStr, backgroundColor: "#FFA500", allDay: true, content });
+          }
+        }
+      });
+      const calendar = new FullCalendar.Calendar(document.getElementById("calendar"), {
+        initialView: "dayGridMonth",
+        height: 500,
+        events: scheduleEvents,
+        eventClick: function(info) {
+          const clickedDate = info.event.startStr;
+          const color = info.event.backgroundColor;
+          if (color === "#FFA500") {
+            window.location.href = `task.html?date=${clickedDate}`;
+          } else {
+            window.location.href = `schedule.html?date=${clickedDate}`;
+          }
+        },
+        eventDidMount: function(info) {
+          const content = info.event.extendedProps.content || info.event.title;
+          info.el.setAttribute("title", content);
+        }
+      });
+
+      calendar.render();
+    }
+  </script>
+  <script>
+    const savedTitle = localStorage.getItem("appTitle");
+    if (savedTitle) {
+      document.getElementById("appTitle").textContent = savedTitle;
+      document.title = savedTitle;
+    }
+  </script>
+</body>
+</html>
